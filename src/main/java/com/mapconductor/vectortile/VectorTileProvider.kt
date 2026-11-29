@@ -928,7 +928,6 @@ class VectorTileProvider private constructor(
         isCancelled: () -> Boolean,
         content: Content,
     ): Ready? {
-
         // Two keys, because a rendered tile goes stale for one reason only:
         // it was drawn while some of its glyphs were still on the way. A tile
         // that had them all is finished, and no later arrival can change it,
@@ -1634,10 +1633,18 @@ class VectorTileProvider private constructor(
     ): Pending {
         cache.get(url)?.let {
             stats[STAT_MEMORY].incrementAndGet()
-            return Pending(java.util.concurrent.CompletableFuture.completedFuture(SourceOutcome(it)), null)
+            return Pending(
+                java.util.concurrent.CompletableFuture
+                    .completedFuture(SourceOutcome(it)),
+                null,
+            )
         }
         if (empties.contains(url)) {
-            return Pending(java.util.concurrent.CompletableFuture.completedFuture(SourceOutcome(null)), null)
+            return Pending(
+                java.util.concurrent.CompletableFuture
+                    .completedFuture(SourceOutcome(null)),
+                null,
+            )
         }
         while (true) {
             val existing = inFlight[url]

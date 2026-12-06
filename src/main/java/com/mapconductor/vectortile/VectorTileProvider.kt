@@ -51,6 +51,8 @@ class VectorTileProvider private constructor(
     styleJson: String,
     /** Null when rendering on the CPU. */
     private val gpu: GpuTileRasterizer?,
+    /** The PMTiles archives the style reads from; empty when it names none. */
+    private val pmtiles: PMTilesSources,
 ) : TileProviderInterface,
     Closeable {
     private val groundResolution = tileSize * renderScale
@@ -619,6 +621,18 @@ class VectorTileProvider private constructor(
             // The renderer needs the dp a tile covers, not the pixels a render
             // asks for: the label pass draws at twice the pixels, and the
             // style's sizes are screen units either way.
+            // `pmtiles://` sources become tiles this provider reads from the
+            // archives itself; the renderer only ever sees tile URLs.
+            val pmtiles = PMTilesSources(headers)
+
+            @Suppress("NAME_SHADOWING")
+            val styleJson =
+                try {
+                    pmtiles.rewrite(styleJson)
+                } catch (error: Throwable) {
+                    pmtiles.close()
+                    throw IllegalArgumentException("a PMTiles source could not be opened: ${error.message}", error)
+                }
             val renderer = VectorTileRenderer.create(styleJson, tileSize)
             val gpu =
                 when (renderMode) {
@@ -653,6 +667,7 @@ class VectorTileProvider private constructor(
                     },
                 styleJson = styleJson,
                 gpu = gpu,
+                pmtiles = pmtiles,
             ).apply { attachSourceCache(diskCacheDir?.let { File(it, "sources") }) }
         }
 
@@ -732,6 +747,8 @@ class VectorTileProvider private constructor(
      * `cacheKey` to `LocalTileServer.urlTemplate`.
      */
     fun setStyle(styleJson: String) {
+        @Suppress("NAME_SHADOWING")
+        val styleJson = pmtiles.rewrite(styleJson)
         renderer.setStyle(styleJson)
         // Rendered tiles are keyed by style, so the old ones simply stop being
         // found; there is nothing to invalidate.
@@ -1368,7 +1385,7 @@ class VectorTileProvider private constructor(
                     if (bytes == null || bytes.isEmpty()) {
                         0
                     } else {
-                        runCatching { renderer.addGlyphs(bytes) }.getOrDefault(0)
+                        runCatching { renderer.addGlyphsForUrl(url, bytes) }.getOrDefault(0)
                     }
                 if (count > 0) added += count else requestedGlyphs.remove(url)
             }
@@ -1466,7 +1483,7 @@ class VectorTileProvider private constructor(
                             return@execute
                         }
                         val added =
-                            runCatching { renderer.addGlyphs(bytes) }.getOrElse {
+                            runCatching { renderer.addGlyphsForUrl(url, bytes) }.getOrElse {
                                 Log.w(TAG, "glyph range would not parse: $url", it)
                                 0
                             }
@@ -1702,6 +1719,24 @@ class VectorTileProvider private constructor(
             return SourceOutcome(it)
         }
         if (empties.contains(url)) return SourceOutcome(null)
+        // An archive on the device answers in place, like a package. Its
+        // tiles are not kept on disk: they are on disk already.
+        if (pmtiles.isLocal(url)) {
+            val bytes =
+                try {
+                    pmtiles.tile(url)
+                } catch (error: java.io.IOException) {
+                    Log.w(TAG, "PMTiles tile could not be read: $url", error)
+                    return SourceOutcome(null, unavailable = true)
+                }
+            if (bytes == null) {
+                empties.add(url)
+                return SourceOutcome(null)
+            }
+            stats[STAT_LOCAL].incrementAndGet()
+            cache.put(url, bytes)
+            return SourceOutcome(bytes)
+        }
         // The package before the cache: it is what was asked for, and it is
         // never asked about again. Kept in memory only -- it is on disk
         // already.
@@ -1754,7 +1789,12 @@ class VectorTileProvider private constructor(
             runCatching {
                 // The built-in fetch keeps what the server said about the
                 // tile, so it can be asked about rather than downloaded again.
-                missFetch?.fetch(url, null, null) ?: SourceResponse(fetchTile(url))
+                when {
+                    // A remote archive: ranges of one file, which no HTTP
+                    // cache below could revalidate by this URL.
+                    pmtiles.owns(url) -> SourceResponse(pmtiles.tile(url))
+                    else -> missFetch?.fetch(url, null, null) ?: SourceResponse(fetchTile(url))
+                }
             }
         val response = fetched.getOrNull()
         val bytes = response?.bytes
@@ -1773,7 +1813,9 @@ class VectorTileProvider private constructor(
             return SourceOutcome(null, unavailable = true)
         }
         cache.put(url, bytes)
-        sourceDiskCache?.put(url, bytes, response.etag, response.lastModified, response.maxAgeSeconds)
+        if (!pmtiles.owns(url)) {
+            sourceDiskCache?.put(url, bytes, response.etag, response.lastModified, response.maxAgeSeconds)
+        }
         return SourceOutcome(bytes)
     }
 
@@ -1889,6 +1931,7 @@ class VectorTileProvider private constructor(
                 cache.evictAll()
                 groundRasters.evictAll()
                 empties.clear()
+                pmtiles.close()
             }
         }
     }

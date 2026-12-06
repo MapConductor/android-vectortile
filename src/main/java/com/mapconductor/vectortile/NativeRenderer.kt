@@ -107,6 +107,13 @@ internal object NativeRenderer {
         pbf: ByteArray,
     ): Int
 
+    /** [nativeAddGlyphs], filed under the font [url] asked for. */
+    external fun nativeAddGlyphsForUrl(
+        handle: Long,
+        url: String,
+        pbf: ByteArray,
+    ): Int
+
     /**
      * Draws this tile's labels onto an RGBA buffer, in place. Returns how many
      * were placed.

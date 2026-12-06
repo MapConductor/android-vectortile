@@ -548,15 +548,54 @@ private fun DirectVectorStyle(
             fallback?.close()
         }
     }
-    val served =
+    // `pmtiles://` sources: not every map reads them (Mapbox does not), so
+    // the archives are read here and their tiles served from the local
+    // server, the same way on every map. Opening an archive reads it, so the
+    // style is shown once that is done.
+    val pmtilesRoute =
+        remember(styleJson, offlinePackage) {
+            if (offlinePackage == null && PMTilesSources.mayName(styleJson)) {
+                "vectortile-pmtiles-${UUID.randomUUID()}"
+            } else {
+                null
+            }
+        }
+    val pmtiles = remember(pmtilesRoute) { pmtilesRoute?.let { PMTilesSources(headers) } }
+    DisposableEffect(pmtilesRoute, pmtiles) {
+        if (pmtilesRoute != null && pmtiles != null) {
+            tileServer.registerFiles(
+                routeId = pmtilesRoute,
+                directory = emptyFilesDirectory(),
+                fallback = pmtiles::servedFile,
+            )
+        }
+        onDispose {
+            if (pmtilesRoute != null) tileServer.unregisterFiles(pmtilesRoute)
+            pmtiles?.close()
+        }
+    }
+    var pmtilesServed by remember(pmtilesRoute) { mutableStateOf<String?>(null) }
+    LaunchedEffect(pmtilesRoute, pmtiles) {
+        if (pmtilesRoute == null || pmtiles == null) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            runCatching { pmtiles.rewriteServedBy(styleJson, tileServer.filesUrl(pmtilesRoute)) }
+        }.onSuccess { pmtilesServed = it }
+            .onFailure { onDiagnostics?.invoke(listOf("a PMTiles source could not be opened: ${it.message}")) }
+    }
+
+    val packageServed =
         remember(styleJson, filesRoute) {
-            if (filesRoute != null &&
-                offlinePackage != null
-            ) {
+            if (filesRoute != null && offlinePackage != null) {
                 offlinePackage.styleServedBy(tileServer.filesUrl(filesRoute))
             } else {
-                styleJson
+                null
             }
+        }
+    val served =
+        when {
+            packageServed != null -> packageServed
+            pmtilesRoute != null -> pmtilesServed ?: return
+            else -> styleJson
         }
 
     // The id is the content and nothing else -- not the layer instance. The
@@ -591,6 +630,13 @@ private fun DirectVectorStyle(
         onDispose { tileServer.unregisterDocument(documentId) }
     }
 }
+
+/**
+ * A directory with nothing in it, for a files route answered entirely by its
+ * fallback. Created once; nothing ever writes to it.
+ */
+private fun emptyFilesDirectory(): File =
+    File(System.getProperty("java.io.tmpdir"), "mapconductor-vectortile-empty").apply { mkdirs() }
 
 /**
  * The `attribution` of every source in a style, in style order, without

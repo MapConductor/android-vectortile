@@ -1792,7 +1792,13 @@ class VectorTileProvider private constructor(
                 when {
                     // A remote archive: ranges of one file, which no HTTP
                     // cache below could revalidate by this URL.
-                    pmtiles.owns(url) -> SourceResponse(pmtiles.tile(url))
+                    pmtiles.owns(url) -> {
+                        // Through an offline package's fetcher when there is
+                        // one, so its online switch holds here too.
+                        val packaged = fetchTile as? OfflinePackage.Fetcher
+                        val bytes = if (packaged != null) packaged.fetch(url, pmtiles::tile) else pmtiles.tile(url)
+                        SourceResponse(bytes)
+                    }
                     else -> missFetch?.fetch(url, null, null) ?: SourceResponse(fetchTile(url))
                 }
             }

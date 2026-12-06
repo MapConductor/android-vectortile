@@ -247,7 +247,17 @@ class OfflinePackage private constructor(
                 }
             }
 
-        override fun invoke(url: String): ByteArray? {
+        override fun invoke(url: String): ByteArray? = fetch(url, upstream)
+
+        /**
+         * [invoke], with [read] in place of the upstream fetch: the package,
+         * then -- only while [online] -- [read]. For sources the provider reads
+         * itself (a remote PMTiles archive), so going offline stops them too.
+         */
+        internal fun fetch(
+            url: String,
+            read: (String) -> ByteArray?,
+        ): ByteArray? {
             val packaged = pkg.bytes(url)
             if (packaged != null) {
                 counters.packageHits.incrementAndGet()
@@ -261,7 +271,7 @@ class OfflinePackage private constructor(
             }
             counters.networkFetches.incrementAndGet()
             onStats?.invoke(counters.snapshot())
-            return upstream(url)
+            return read(url)
         }
     }
 

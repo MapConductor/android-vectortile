@@ -526,11 +526,35 @@ private fun DirectVectorStyle(
         // source cache first, and never holding a server worker for longer
         // than a moment (see [PackageFallback]): the package's own files are
         // served by the same workers.
+        // A package of a style with PMTiles sources names their tiles by the
+        // internal URLs; what it lacks is read from the archives, not HTTP.
+        // The package's style says each source's range already, so nothing
+        // is opened until a tile is wanted.
+        val packagePMTiles =
+            if (filesRoute != null &&
+                offlinePackage != null &&
+                online &&
+                PMTilesSources.mayName(offlinePackage.styleJson)
+            ) {
+                PMTilesSources(headers).also { it.rewrite(offlinePackage.styleJson) }
+            } else {
+                null
+            }
         val fallback =
             if (filesRoute != null && offlinePackage != null && online) {
+                val http = httpSourceFetch(headers)
                 PackageFallback(
                     upstreamUrl = offlinePackage::upstreamUrl,
-                    fetch = httpSourceFetch(headers),
+                    fetch =
+                        packagePMTiles?.let { archives ->
+                            ConditionalFetch { url, etag, lastModified ->
+                                if (archives.owns(url)) {
+                                    SourceResponse(archives.tile(url))
+                                } else {
+                                    http.fetch(url, etag, lastModified)
+                                }
+                            }
+                        } ?: http,
                     cache = diskCacheDir?.let { SourceTileCache(File(it, "sources"), SOURCE_CACHE_BYTES) },
                 )
             } else {
@@ -546,6 +570,7 @@ private fun DirectVectorStyle(
         onDispose {
             if (filesRoute != null) tileServer.unregisterFiles(filesRoute)
             fallback?.close()
+            packagePMTiles?.close()
         }
     }
     // `pmtiles://` sources: not every map reads them (Mapbox does not), so

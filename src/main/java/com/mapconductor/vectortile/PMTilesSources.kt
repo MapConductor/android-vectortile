@@ -51,11 +51,21 @@ internal class PMTilesSources(
         filesUrl: String,
     ): String = rewrite(styleJson) { token -> "$filesUrl/$SERVED_DIR/$token/{z}/{x}/{y}.mvt" }
 
+    /**
+     * [styleJson] with each PMTiles source's zoom range and bounds written
+     * in from its archive's header, and the `pmtiles://` URL left as it is.
+     *
+     * What an offline package keeps: a style like this is rewritten later
+     * without opening the archive, which on a device with no network is
+     * the difference between a map and an error.
+     */
+    fun annotate(styleJson: String): String = rewrite(styleJson, template = null)
+
     private fun rewrite(
         styleJson: String,
-        template: (token: String) -> String,
+        template: ((token: String) -> String)?,
     ): String {
-        if (!styleJson.contains(SCHEME)) return styleJson
+        if (!mayName(styleJson)) return styleJson
         val style = JSONObject(styleJson)
         val sources = style.optJSONObject("sources") ?: return styleJson
         var changed = false
@@ -64,30 +74,38 @@ internal class PMTilesSources(
             if (source.optString("type") != "vector") continue
             val location = locationOf(source) ?: continue
             val token = tokenOf(location)
-            val header = open(token).header
-            if (header.tileType != PMTilesTileType.MVT) {
-                throw IOException(
-                    "source \"$id\" is a ${header.tileType} archive; a vector source needs MVT tiles",
-                )
+            // The archive is opened -- read -- only for what the style does
+            // not already say. A style that says it all (an annotated one)
+            // is rewritten without the network.
+            if (!source.has("minzoom") || !source.has("maxzoom") || !source.has("bounds")) {
+                val header = open(token).header
+                if (header.tileType != PMTilesTileType.MVT) {
+                    throw IOException(
+                        "source \"$id\" is a ${header.tileType} archive; a vector source needs MVT tiles",
+                    )
+                }
+                // The style's own range wins: it may stop short of the archive
+                // on purpose. Without one, the archive says what it has, and
+                // beyond its deepest zoom its deepest tiles are over-zoomed.
+                if (!source.has("minzoom")) source.put("minzoom", header.minZoom)
+                if (!source.has("maxzoom")) source.put("maxzoom", header.maxZoom)
+                if (!source.has("bounds")) {
+                    source.put(
+                        "bounds",
+                        JSONArray()
+                            .put(header.minLongitude)
+                            .put(header.minLatitude)
+                            .put(header.maxLongitude)
+                            .put(header.maxLatitude),
+                    )
+                }
+                changed = true
             }
-            source.remove("url")
-            source.put("tiles", JSONArray().put(template(token)))
-            // The style's own range wins: it may stop short of the archive on
-            // purpose. Without one, the archive says what it has, and beyond
-            // its deepest zoom its deepest tiles are over-zoomed.
-            if (!source.has("minzoom")) source.put("minzoom", header.minZoom)
-            if (!source.has("maxzoom")) source.put("maxzoom", header.maxZoom)
-            if (!source.has("bounds")) {
-                source.put(
-                    "bounds",
-                    JSONArray()
-                        .put(header.minLongitude)
-                        .put(header.minLatitude)
-                        .put(header.maxLongitude)
-                        .put(header.maxLatitude),
-                )
+            if (template != null) {
+                source.remove("url")
+                source.put("tiles", JSONArray().put(template(token)))
+                changed = true
             }
-            changed = true
         }
         return if (changed) style.toString() else styleJson
     }
@@ -165,8 +183,12 @@ internal class PMTilesSources(
         private const val INTERNAL_SCHEME = "mcpmtiles://"
         private const val SERVED_DIR = "pmtiles"
 
-        /** Whether [styleJson] may name an archive; cheap, and may say yes wrongly. */
-        fun mayName(styleJson: String): Boolean = styleJson.contains(SCHEME)
+        /**
+         * Whether [styleJson] may name an archive; cheap, and may say yes
+         * wrongly. Looks for the scheme without its slashes: a style that has
+         * been through `JSONObject.toString()` writes them as `\/`.
+         */
+        fun mayName(styleJson: String): Boolean = styleJson.contains("pmtiles:")
 
         /**
          * Where the archive of a vector [source] is, or null when it is not

@@ -212,7 +212,7 @@ object OfflinePackageDownloader {
                             bytes.addAndGet(pbf.size.toLong())
                             glyphCount += 1
                             // Fed back so the next tile asks only for what is still missing.
-                            runCatching { renderer.addGlyphs(pbf) }
+                            runCatching { renderer.addGlyphsForUrl(url, pbf) }
                         }
                         onProgress(Progress(Phase.GLYPHS, i + 1, displayTiles.size))
                     }

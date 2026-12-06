@@ -54,6 +54,7 @@ public final class com.mapconductor.vectortile.NativeRenderer {
   public final native int nativeNeedsCpu(long, int, byte[], int[]);
   public final native int nativeAddSprite(long, java.lang.String, byte[]);
   public final native int nativeAddGlyphs(long, byte[]);
+  public final native int nativeAddGlyphsForUrl(long, java.lang.String, byte[]);
   public final native int nativeDrawLabels(long, int, int, int, int, byte[], byte[], int[]);
   public final native java.nio.ByteBuffer nativeRenderLabels(long, int, int, int, int, byte[], int[], int[]);
   public final native void nativeFreeLabelPixels(java.nio.ByteBuffer);
@@ -187,6 +188,22 @@ public final class com.mapconductor.vectortile.OfflinePackageDownloader$download
 }
 public final class com.mapconductor.vectortile.OfflineUnavailableException extends java.lang.RuntimeException {
   public com.mapconductor.vectortile.OfflineUnavailableException(java.lang.String);
+}
+public final class com.mapconductor.vectortile.PMTilesSources implements java.io.Closeable {
+  public static final com.mapconductor.vectortile.PMTilesSources$Companion Companion;
+  public static final java.lang.String SCHEME;
+  public com.mapconductor.vectortile.PMTilesSources(java.util.Map<java.lang.String, java.lang.String>);
+  public final java.lang.String rewrite(java.lang.String);
+  public final java.lang.String rewriteServedBy(java.lang.String, java.lang.String);
+  public final boolean owns(java.lang.String);
+  public final boolean isLocal(java.lang.String);
+  public final byte[] tile(java.lang.String);
+  public final byte[] servedFile(java.lang.String);
+  public void close();
+}
+public final class com.mapconductor.vectortile.PMTilesSources$Companion {
+  public final boolean mayName(java.lang.String);
+  public final java.lang.String locationOf(org.json.JSONObject);
 }
 public final class com.mapconductor.vectortile.PackageFallback implements kotlin.jvm.functions.Function1<java.lang.String, byte[]>, java.io.Closeable {
   public static final com.mapconductor.vectortile.PackageFallback$Companion Companion;
@@ -341,7 +358,7 @@ public final class com.mapconductor.vectortile.VectorTileProvider implements com
   public static final com.mapconductor.vectortile.VectorTileProvider create(java.lang.String, int, java.util.Map<java.lang.String, java.lang.String>);
   public static final com.mapconductor.vectortile.VectorTileProvider create(java.lang.String, int);
   public static final com.mapconductor.vectortile.VectorTileProvider create(java.lang.String);
-  public com.mapconductor.vectortile.VectorTileProvider(com.mapconductor.vectortile.VectorTileRenderer, int, int, java.util.Map, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, com.mapconductor.vectortile.ConditionalFetch, com.mapconductor.vectortile.ConditionalFetch, int, com.mapconductor.vectortile.TileDiskCache, com.mapconductor.vectortile.StyleAssetCache, com.mapconductor.vectortile.StyleAssetCache, java.lang.String, com.mapconductor.vectortile.GpuTileRasterizer, kotlin.jvm.internal.DefaultConstructorMarker);
+  public com.mapconductor.vectortile.VectorTileProvider(com.mapconductor.vectortile.VectorTileRenderer, int, int, java.util.Map, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, com.mapconductor.vectortile.ConditionalFetch, com.mapconductor.vectortile.ConditionalFetch, int, com.mapconductor.vectortile.TileDiskCache, com.mapconductor.vectortile.StyleAssetCache, com.mapconductor.vectortile.StyleAssetCache, java.lang.String, com.mapconductor.vectortile.GpuTileRasterizer, com.mapconductor.vectortile.PMTilesSources, kotlin.jvm.internal.DefaultConstructorMarker);
 }
 public final class com.mapconductor.vectortile.VectorTileProvider$Companion {
   public final com.mapconductor.vectortile.VectorTileProvider create(java.lang.String, int, java.util.Map<java.lang.String, java.lang.String>, int, java.io.File, long, com.mapconductor.vectortile.VectorTileProvider$RenderMode, java.lang.Integer, kotlin.jvm.functions.Function1<? super java.lang.String, byte[]>, kotlin.jvm.functions.Function1<? super java.lang.String, byte[]>, com.mapconductor.vectortile.ConditionalFetch);
@@ -427,6 +444,7 @@ public final class com.mapconductor.vectortile.VectorTileRenderer implements jav
   public final java.lang.String glyphsUrlTemplate();
   public final java.util.List<java.lang.String> neededGlyphs(int, int, int, java.util.List<byte[]>);
   public final int addGlyphs(byte[]);
+  public final int addGlyphsForUrl(java.lang.String, byte[]);
   public final java.util.List<java.lang.String> spriteUrls(int);
   public final boolean needsCpu(int, java.util.List<byte[]>);
   public final boolean needsSprite();

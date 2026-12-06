@@ -72,6 +72,13 @@ dependencies {
         api("com.mapconductor:vectorstyle:${project.findProperty("coreLibraryVersion") as String? ?: "1.0.0"}")
     }
 
+    // `pmtiles://` sources in a style are read through the PMTiles reader.
+    if (findProject(":android-pmtiles") != null) {
+        implementation(project(":android-pmtiles"))
+    } else {
+        implementation("com.mapconductor:pmtiles:${project.findProperty("coreLibraryVersion") as String? ?: "1.0.0"}")
+    }
+
     implementation(libs.kotlinx.coroutines.android)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.runtime)

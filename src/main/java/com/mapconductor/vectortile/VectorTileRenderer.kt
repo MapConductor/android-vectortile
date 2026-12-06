@@ -64,8 +64,10 @@ class VectorTileRenderer private constructor(
          * 19: label bounds include glyph bearings and SDF raster extents.
          * 20: that extent decides which tile a label draws in; collisions are
          *     judged on the layout box again, so labels are as dense as before.
+         * 25: glyphs are filed under the font the style asked for, so labels
+         *     in fonts whose PBF names itself differently (Protomaps) draw.
          */
-        const val OUTPUT_VERSION: Int = 23
+        const val OUTPUT_VERSION: Int = 25
 
         /** @throws IllegalArgumentException if the style cannot be parsed. */
         @JvmStatic
@@ -130,6 +132,18 @@ class VectorTileRenderer private constructor(
      * tile. Returns how many glyphs it gained.
      */
     fun addGlyphs(pbf: ByteArray): Int = withRenderer { handle -> NativeRenderer.nativeAddGlyphs(handle, pbf) }
+
+    /**
+     * Adds the glyph range fetched from [url], filed under the font that URL
+     * asked for rather than the name inside the PBF. Use this whenever the URL
+     * is known: some servers name their fonts differently inside (the
+     * Protomaps fonts answer `Noto Sans Regular` with `Sans Regular`), and
+     * glyphs filed under that name are never found.
+     */
+    fun addGlyphsForUrl(
+        url: String,
+        pbf: ByteArray,
+    ): Int = withRenderer { handle -> NativeRenderer.nativeAddGlyphsForUrl(handle, url, pbf) }
 
     /**
      * The style's sprite pair — index then image — or an empty list when the

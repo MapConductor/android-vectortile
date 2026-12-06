@@ -89,8 +89,31 @@ object OfflinePackageDownloader {
                 } ?: { url ->
                     httpFetch(url, headers)
                 }
-            val normalizedStyleJson = normalizeStyle(styleJson, get)
-            val renderer = VectorTileRenderer.create(normalizedStyleJson, VectorTileProvider.DEFAULT_TILE_SIZE)
+            // PMTiles sources: the package keeps the pmtiles:// URL with the
+            // archive's zoom range and bounds written in, so the style can be
+            // rewritten later without the network; the tiles are planned and
+            // read through the internal URLs, which come out the same then.
+            val pmtiles = PMTilesSources(headers)
+            val fetchSource: (String) -> FetchResult = { url ->
+                if (pmtiles.owns(url)) {
+                    try {
+                        pmtiles.tile(url)?.let { FetchResult.Success(it) } ?: FetchResult.NotFound
+                    } catch (e: IOException) {
+                        FetchResult.TemporaryFailure(url, e)
+                    }
+                } else {
+                    get(url)
+                }
+            }
+            val normalizedStyleJson =
+                try {
+                    normalizeStyle(pmtiles.annotate(styleJson), get)
+                } catch (e: Throwable) {
+                    pmtiles.close()
+                    throw e
+                }
+            val plannedStyleJson = pmtiles.rewrite(normalizedStyleJson)
+            val renderer = VectorTileRenderer.create(plannedStyleJson, VectorTileProvider.DEFAULT_TILE_SIZE)
             try {
                 directory.deleteRecursively()
                 directory.mkdirs()
@@ -165,7 +188,7 @@ object OfflinePackageDownloader {
                             async {
                                 gate.withPermit {
                                     ensureActive()
-                                    when (val result = get(url)) {
+                                    when (val result = fetchSource(url)) {
                                         is FetchResult.Success -> {
                                             write(directory, relative, result.data)
                                             index[url] = relative
@@ -238,7 +261,9 @@ object OfflinePackageDownloader {
                     onProgress(Progress(Phase.SPRITE, ratio, 2))
                 }
 
-                val style = JSONObject(normalizedStyleJson)
+                // The templates the tiles were planned with: a PMTiles source's
+                // is the internal one, which is how its tiles are asked for.
+                val style = JSONObject(plannedStyleJson)
                 val sources = style.optJSONObject("sources") ?: JSONObject()
                 val templates =
                     sources
@@ -271,6 +296,7 @@ object OfflinePackageDownloader {
                 OfflinePackage.create(directory, manifest, index)
             } finally {
                 renderer.close()
+                pmtiles.close()
             }
         }
 
@@ -305,6 +331,8 @@ object OfflinePackageDownloader {
         for (id in ids) {
             val source = sources.optJSONObject(id) ?: continue
             val tileJsonUrl = source.optString("url").takeIf { it.isNotEmpty() } ?: continue
+            // An archive, not a TileJSON document; PMTilesSources reads it.
+            if (tileJsonUrl.startsWith(PMTilesSources.SCHEME)) continue
             val data =
                 when (val result = get(tileJsonUrl)) {
                     is FetchResult.Success -> result.data

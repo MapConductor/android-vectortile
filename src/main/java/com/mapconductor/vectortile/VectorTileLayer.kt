@@ -120,6 +120,15 @@ fun MapViewScope.VectorTileLayer(
     tileSize: Int? = null,
     opacity: Float = 1.0f,
     visible: Boolean = true,
+    /**
+     * Where the ground sits among the map's raster layers; equal values keep
+     * the order they were added. The labels are drawn 1000 above it, so they
+     * stay over the ground of the layers around it.
+     *
+     * Not used with [asBasemap] on a map that draws the style itself: the
+     * style is then the map, beneath every layer.
+     */
+    zIndex: Int = 0,
     maxZoom: Int = 22,
     headers: Map<String, String> = emptyMap(),
     /**
@@ -406,7 +415,7 @@ fun MapViewScope.VectorTileLayer(
             // hundred handovers in, lift the ground over the app's own layers
             // and the labels; both generations draw the same map, so which of
             // the two is on top for the moment of a handover does not show.
-            zIndex = 0,
+            zIndex = zIndex,
         )
 
     val mountedGround =
@@ -452,7 +461,7 @@ fun MapViewScope.VectorTileLayer(
             opacity = opacity.coerceIn(0.0f, 1.0f),
             visible = visible,
             // Above the ground, and above the generation it replaces.
-            zIndex = 1000 + generation,
+            zIndex = zIndex + LABEL_Z_OFFSET + generation,
         )
 
     val mounted =
@@ -472,14 +481,17 @@ fun MapViewScope.VectorTileLayer(
         }
     }
 
-    LaunchedEffect(opacity, visible) {
+    LaunchedEffect(opacity, visible, zIndex) {
         mountedGround.forEach {
             it.opacity = opacity.coerceIn(0.0f, 1.0f)
             it.visible = visible
+            it.zIndex = zIndex
         }
-        mounted.forEach {
+        mounted.forEachIndexed { i, it ->
             it.opacity = opacity.coerceIn(0.0f, 1.0f)
             it.visible = visible
+            // Kept in the order they were mounted: the newest on top.
+            it.zIndex = zIndex + LABEL_Z_OFFSET + i
         }
     }
 
@@ -534,9 +546,9 @@ private fun DirectVectorStyle(
             if (filesRoute != null &&
                 offlinePackage != null &&
                 online &&
-                PMTilesSources.mayName(offlinePackage.styleJson)
+                StyleArchives.mayName(offlinePackage.styleJson)
             ) {
-                PMTilesSources(headers).also { it.rewrite(offlinePackage.styleJson) }
+                StyleArchives(headers).also { it.rewrite(offlinePackage.styleJson) }
             } else {
                 null
             }
@@ -573,19 +585,20 @@ private fun DirectVectorStyle(
             packagePMTiles?.close()
         }
     }
-    // `pmtiles://` sources: not every map reads them (Mapbox does not), so
-    // the archives are read here and their tiles served from the local
-    // server, the same way on every map. Opening an archive reads it, so the
-    // style is shown once that is done.
+    // `pmtiles://` and `geopackage://` sources: no map reads GeoPackages,
+    // and not every map reads PMTiles (Mapbox does not), so they are read
+    // here and their tiles served from the local server, the same way on
+    // every map. Opening a file reads it, so the style is shown once that is
+    // done.
     val pmtilesRoute =
         remember(styleJson, offlinePackage) {
-            if (offlinePackage == null && PMTilesSources.mayName(styleJson)) {
+            if (offlinePackage == null && StyleArchives.mayName(styleJson)) {
                 "vectortile-pmtiles-${UUID.randomUUID()}"
             } else {
                 null
             }
         }
-    val pmtiles = remember(pmtilesRoute) { pmtilesRoute?.let { PMTilesSources(headers) } }
+    val pmtiles = remember(pmtilesRoute) { pmtilesRoute?.let { StyleArchives(headers) } }
     DisposableEffect(pmtilesRoute, pmtiles) {
         if (pmtilesRoute != null && pmtiles != null) {
             tileServer.registerFiles(
@@ -604,8 +617,16 @@ private fun DirectVectorStyle(
         if (pmtilesRoute == null || pmtiles == null) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             runCatching { pmtiles.rewriteServedBy(styleJson, tileServer.filesUrl(pmtilesRoute)) }
-        }.onSuccess { pmtilesServed = it }
-            .onFailure { onDiagnostics?.invoke(listOf("a PMTiles source could not be opened: ${it.message}")) }
+        }.onSuccess {
+            pmtilesServed = it
+            pmtiles
+                .takeReports()
+                .takeIf { reports ->
+                    reports.isNotEmpty()
+                }?.let { reports -> onDiagnostics?.invoke(reports) }
+        }.onFailure {
+            onDiagnostics?.invoke(listOf("a PMTiles or GeoPackage source could not be opened: ${it.message}"))
+        }
     }
 
     val packageServed =
@@ -687,6 +708,9 @@ private fun styleAttributions(styleJson: String): List<String> =
  * two layers stacked, which costs a moment of overdraw and nothing else.
  */
 private const val HANDOVER_MS = 900L
+
+/** How far above the ground the labels are drawn. */
+private const val LABEL_Z_OFFSET = 1000
 
 /** The direct path's source cache budget: the provider's, for the same directory. */
 private const val SOURCE_CACHE_BYTES: Long = 128L * 1024 * 1024

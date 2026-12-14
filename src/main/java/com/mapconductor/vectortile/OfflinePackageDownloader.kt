@@ -93,7 +93,7 @@ object OfflinePackageDownloader {
             // archive's zoom range and bounds written in, so the style can be
             // rewritten later without the network; the tiles are planned and
             // read through the internal URLs, which come out the same then.
-            val pmtiles = PMTilesSources(headers)
+            val pmtiles = StyleArchives(headers)
             val fetchSource: (String) -> FetchResult = { url ->
                 if (pmtiles.owns(url)) {
                     try {
@@ -331,8 +331,8 @@ object OfflinePackageDownloader {
         for (id in ids) {
             val source = sources.optJSONObject(id) ?: continue
             val tileJsonUrl = source.optString("url").takeIf { it.isNotEmpty() } ?: continue
-            // An archive, not a TileJSON document; PMTilesSources reads it.
-            if (tileJsonUrl.startsWith(PMTilesSources.SCHEME)) continue
+            // An archive or a GeoPackage, not a TileJSON document; StyleArchives reads it.
+            if (StyleArchives.isArchiveUrl(tileJsonUrl)) continue
             val data =
                 when (val result = get(tileJsonUrl)) {
                     is FetchResult.Success -> result.data

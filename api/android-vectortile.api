@@ -24,6 +24,28 @@ final class com.mapconductor.vectortile.EglOffscreen$EGLExt {
   public static final com.mapconductor.vectortile.EglOffscreen$EGLExt INSTANCE;
   public static final int EGL_OPENGL_ES3_BIT;
 }
+public final class com.mapconductor.vectortile.GeoPackageSources implements java.io.Closeable {
+  public static final com.mapconductor.vectortile.GeoPackageSources$Companion Companion;
+  public static final java.lang.String SCHEME;
+  public com.mapconductor.vectortile.GeoPackageSources(java.util.Map<java.lang.String, java.lang.String>);
+  public final java.lang.String rewrite(java.lang.String);
+  public final java.lang.String rewriteServedBy(java.lang.String, java.lang.String);
+  public final java.lang.String annotate(java.lang.String);
+  public final java.util.List<java.lang.String> takeReports();
+  public final boolean owns(java.lang.String);
+  public final byte[] tile(java.lang.String);
+  public final byte[] servedFile(java.lang.String);
+  public void close();
+}
+public final class com.mapconductor.vectortile.GeoPackageSources$Companion {
+  public final boolean mayName(java.lang.String);
+}
+final class com.mapconductor.vectortile.GeoPackageSources$Served {
+  public final java.lang.String getLocation();
+  public final java.util.List<java.lang.String> getTables();
+  public final com.mapconductor.geopackage.GeoPackageVectorTiles getTiles();
+  public final void setTiles(com.mapconductor.geopackage.GeoPackageVectorTiles);
+}
 public final class com.mapconductor.vectortile.GpuTileRasterizer implements java.io.Closeable {
   public static final com.mapconductor.vectortile.GpuTileRasterizer$Companion Companion;
   public com.mapconductor.vectortile.GpuTileRasterizer(int);
@@ -282,6 +304,23 @@ public final class com.mapconductor.vectortile.SourceTileCache$Entry {
   public final java.lang.String getLastModified();
   public final boolean getStale();
 }
+public final class com.mapconductor.vectortile.StyleArchives implements java.io.Closeable {
+  public static final com.mapconductor.vectortile.StyleArchives$Companion Companion;
+  public com.mapconductor.vectortile.StyleArchives(java.util.Map<java.lang.String, java.lang.String>);
+  public final java.lang.String rewrite(java.lang.String);
+  public final java.lang.String rewriteServedBy(java.lang.String, java.lang.String);
+  public final java.lang.String annotate(java.lang.String);
+  public final boolean owns(java.lang.String);
+  public final boolean isLocal(java.lang.String);
+  public final byte[] tile(java.lang.String);
+  public final byte[] servedFile(java.lang.String);
+  public final java.util.List<java.lang.String> takeReports();
+  public void close();
+}
+public final class com.mapconductor.vectortile.StyleArchives$Companion {
+  public final boolean mayName(java.lang.String);
+  public final boolean isArchiveUrl(java.lang.String);
+}
 public final class com.mapconductor.vectortile.StyleAssetCache {
   public static final com.mapconductor.vectortile.StyleAssetCache$Companion Companion;
   public com.mapconductor.vectortile.StyleAssetCache(java.io.File, long);
@@ -320,7 +359,7 @@ public final class com.mapconductor.vectortile.TileDiskCache$Companion {
   public final java.lang.String digest(java.lang.String...);
 }
 public final class com.mapconductor.vectortile.VectorTileLayerKt {
-  public static final void VectorTileLayer(com.mapconductor.compose.MapViewScope, java.lang.String, com.mapconductor.vectorstyle.StyleRules, java.lang.Integer, float, boolean, int, java.util.Map<java.lang.String, java.lang.String>, com.mapconductor.vectortile.VectorTileProvider$RenderMode, java.lang.Integer, java.io.File, kotlin.jvm.functions.Function1<? super java.util.List<java.lang.String>, kotlin.Unit>, boolean, com.mapconductor.vectortile.OfflinePackage, boolean, kotlin.jvm.functions.Function1<? super com.mapconductor.vectortile.OfflinePackage$Stats, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void VectorTileLayer(com.mapconductor.compose.MapViewScope, java.lang.String, com.mapconductor.vectorstyle.StyleRules, java.lang.Integer, float, boolean, int, int, java.util.Map<java.lang.String, java.lang.String>, com.mapconductor.vectortile.VectorTileProvider$RenderMode, java.lang.Integer, java.io.File, kotlin.jvm.functions.Function1<? super java.util.List<java.lang.String>, kotlin.Unit>, boolean, com.mapconductor.vectortile.OfflinePackage, boolean, kotlin.jvm.functions.Function1<? super com.mapconductor.vectortile.OfflinePackage$Stats, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
 }
 public final class com.mapconductor.vectortile.VectorTileProvider implements com.mapconductor.core.tileserver.TileProviderInterface,java.io.Closeable {
   public static final com.mapconductor.vectortile.VectorTileProvider$Companion Companion;
@@ -359,7 +398,7 @@ public final class com.mapconductor.vectortile.VectorTileProvider implements com
   public static final com.mapconductor.vectortile.VectorTileProvider create(java.lang.String, int, java.util.Map<java.lang.String, java.lang.String>);
   public static final com.mapconductor.vectortile.VectorTileProvider create(java.lang.String, int);
   public static final com.mapconductor.vectortile.VectorTileProvider create(java.lang.String);
-  public com.mapconductor.vectortile.VectorTileProvider(com.mapconductor.vectortile.VectorTileRenderer, int, int, java.util.Map, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, com.mapconductor.vectortile.ConditionalFetch, com.mapconductor.vectortile.ConditionalFetch, int, com.mapconductor.vectortile.TileDiskCache, com.mapconductor.vectortile.StyleAssetCache, com.mapconductor.vectortile.StyleAssetCache, java.lang.String, com.mapconductor.vectortile.GpuTileRasterizer, com.mapconductor.vectortile.PMTilesSources, kotlin.jvm.internal.DefaultConstructorMarker);
+  public com.mapconductor.vectortile.VectorTileProvider(com.mapconductor.vectortile.VectorTileRenderer, int, int, java.util.Map, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, com.mapconductor.vectortile.ConditionalFetch, com.mapconductor.vectortile.ConditionalFetch, int, com.mapconductor.vectortile.TileDiskCache, com.mapconductor.vectortile.StyleAssetCache, com.mapconductor.vectortile.StyleAssetCache, java.lang.String, com.mapconductor.vectortile.GpuTileRasterizer, com.mapconductor.vectortile.StyleArchives, kotlin.jvm.internal.DefaultConstructorMarker);
 }
 public final class com.mapconductor.vectortile.VectorTileProvider$Companion {
   public final com.mapconductor.vectortile.VectorTileProvider create(java.lang.String, int, java.util.Map<java.lang.String, java.lang.String>, int, java.io.File, long, com.mapconductor.vectortile.VectorTileProvider$RenderMode, java.lang.Integer, kotlin.jvm.functions.Function1<? super java.lang.String, byte[]>, kotlin.jvm.functions.Function1<? super java.lang.String, byte[]>, com.mapconductor.vectortile.ConditionalFetch);

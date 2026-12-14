@@ -51,8 +51,8 @@ class VectorTileProvider private constructor(
     styleJson: String,
     /** Null when rendering on the CPU. */
     private val gpu: GpuTileRasterizer?,
-    /** The PMTiles archives the style reads from; empty when it names none. */
-    private val pmtiles: PMTilesSources,
+    /** The PMTiles archives and GeoPackages the style reads from; empty when it names none. */
+    private val pmtiles: StyleArchives,
 ) : TileProviderInterface,
     Closeable {
     private val groundResolution = tileSize * renderScale
@@ -621,9 +621,9 @@ class VectorTileProvider private constructor(
             // The renderer needs the dp a tile covers, not the pixels a render
             // asks for: the label pass draws at twice the pixels, and the
             // style's sizes are screen units either way.
-            // `pmtiles://` sources become tiles this provider reads from the
-            // archives itself; the renderer only ever sees tile URLs.
-            val pmtiles = PMTilesSources(headers)
+            // `pmtiles://` and `geopackage://` sources become tiles this
+            // provider reads itself; the renderer only ever sees tile URLs.
+            val pmtiles = StyleArchives(headers)
 
             @Suppress("NAME_SHADOWING")
             val styleJson =
@@ -631,7 +631,10 @@ class VectorTileProvider private constructor(
                     pmtiles.rewrite(styleJson)
                 } catch (error: Throwable) {
                     pmtiles.close()
-                    throw IllegalArgumentException("a PMTiles source could not be opened: ${error.message}", error)
+                    throw IllegalArgumentException(
+                        "a PMTiles or GeoPackage source could not be opened: ${error.message}",
+                        error,
+                    )
                 }
             val renderer = VectorTileRenderer.create(styleJson, tileSize)
             val gpu =
@@ -732,7 +735,7 @@ class VectorTileProvider private constructor(
     /** Reasons the current style may not render as intended. */
     fun diagnostics(): List<String> {
         val array = JSONArray(renderer.diagnostics())
-        return (0 until array.length()).map { array.getString(it) }
+        return (0 until array.length()).map { array.getString(it) } + pmtiles.takeReports()
     }
 
     /** Describes the GL context in use, or "cpu" when rasterising on the CPU. */
@@ -1726,7 +1729,7 @@ class VectorTileProvider private constructor(
                 try {
                     pmtiles.tile(url)
                 } catch (error: java.io.IOException) {
-                    Log.w(TAG, "PMTiles tile could not be read: $url", error)
+                    Log.w(TAG, "archive tile could not be read: $url", error)
                     return SourceOutcome(null, unavailable = true)
                 }
             if (bytes == null) {
@@ -1790,8 +1793,8 @@ class VectorTileProvider private constructor(
                 // The built-in fetch keeps what the server said about the
                 // tile, so it can be asked about rather than downloaded again.
                 when {
-                    // A remote archive: ranges of one file, which no HTTP
-                    // cache below could revalidate by this URL.
+                    // A remote archive or GeoPackage: ranges of one file,
+                    // which no HTTP cache below could revalidate by this URL.
                     pmtiles.owns(url) -> {
                         // Through an offline package's fetcher when there is
                         // one, so its online switch holds here too.

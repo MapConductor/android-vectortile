@@ -79,11 +79,22 @@ dependencies {
         implementation("com.mapconductor:pmtiles:${project.findProperty("coreLibraryVersion") as String? ?: "1.0.0"}")
     }
 
+    // `geopackage://` sources: feature tables cut into vector tiles.
+    if (findProject(":android-geopackage") != null) {
+        implementation(project(":android-geopackage"))
+    } else {
+        val version = project.findProperty("coreLibraryVersion") as String? ?: "1.0.0"
+        implementation("com.mapconductor:geopackage:$version")
+    }
+
     implementation(libs.kotlinx.coroutines.android)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.runtime)
 
     testImplementation(libs.junit)
+    // GeoPackageSourcesTest: GeoPackages written with SQLite itself, and the JVM's own org.json.
+    testImplementation("org.xerial:sqlite-jdbc:3.50.3.0")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     // The marker tile cost benchmark measures android-sdk-core's renderer

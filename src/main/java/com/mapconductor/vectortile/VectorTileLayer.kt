@@ -70,7 +70,7 @@ import kotlinx.coroutines.withContext
  * SDK needs it, which is why `example-app` already carries one.
  *
  * ```kotlin
- * VectorTileLayer(styleJson = style, opacity = 0.9f)
+ * VectorTileLayer(style = "https://example.com/style.json", opacity = 0.9f)
  * ```
  *
  * With [asBasemap] on a map that can draw the style itself (MapLibre, Mapbox,
@@ -83,7 +83,17 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun MapViewScope.VectorTileLayer(
-    styleJson: String,
+    /**
+     * The style: a `style.json` URL, or the document's own text. A URL is
+     * fetched once, with [headers]. react-vectortile's and ios-vectortile's
+     * `style` take the same.
+     *
+     * A vector source may name a PMTiles archive
+     * (`"url": "pmtiles://https://…/file.pmtiles"`) or a GeoPackage's feature
+     * tables (`"url": "geopackage://https://…/file.gpkg"`), each table a
+     * source layer named after it.
+     */
+    style: String,
     /**
      * スタイルを描く前に当てる調整。`VectorStyle` が取るものと同じ [StyleRules]
      * なので、「道路は白」「建物は描かない」がどこに書いても同じ意味になる。
@@ -94,7 +104,7 @@ fun MapViewScope.VectorTileLayer(
      *
      * ```kotlin
      * VectorTileLayer(
-     *     styleJson = style,
+     *     style = style,
      *     rules = buildStyleRules {
      *         role(LayerRole.BUILDING) { visible = false }
      *         role(LayerRole.ROAD) { visible = false }
@@ -195,6 +205,24 @@ fun MapViewScope.VectorTileLayer(
     /** Counts of what the package answered and what it could not, as fetches happen. */
     onOfflineStats: ((OfflinePackage.Stats) -> Unit)? = null,
 ) {
+    // Text is the document; anything else is where to fetch it.
+    var fetchedStyle by remember(style) { mutableStateOf<String?>(null) }
+    LaunchedEffect(style) {
+        if (isStyleDocument(style)) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            runCatching { VectorTileProvider.httpGet(style, headers)?.toString(Charsets.UTF_8) }
+        }.onSuccess { text ->
+            if (text != null) {
+                fetchedStyle = text
+            } else {
+                onDiagnostics?.invoke(listOf("style could not be loaded: nothing at $style"))
+            }
+        }.onFailure {
+            onDiagnostics?.invoke(listOf("style could not be loaded: ${it.message}"))
+        }
+    }
+    val styleJson = (if (isStyleDocument(style)) style else fetchedStyle) ?: return
+
     // Everything downstream is keyed off the group, so asking for a different
     // scale rebuilds the provider and the routes with it. Null is resolved by
     // the provider, from the display's own density.
@@ -676,6 +704,9 @@ private fun DirectVectorStyle(
         onDispose { tileServer.unregisterDocument(documentId) }
     }
 }
+
+/** Whether `style` is a style document rather than a URL to fetch one from. */
+private fun isStyleDocument(style: String): Boolean = style.trimStart().startsWith("{")
 
 /**
  * A directory with nothing in it, for a files route answered entirely by its

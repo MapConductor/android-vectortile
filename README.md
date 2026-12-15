@@ -41,13 +41,13 @@ Place `VectorTileLayer` inside any `XxxMapView` content block:
 ```kotlin
 XxxMapView(...) {
     VectorTileLayer(
-        styleJson = styleJson,
+        style = styleJson,
         opacity = 0.9f,
     )
 }
 ```
 
-`styleJson` is the text of a `style.json`. Fetching it is the caller's job — the layer does not decide how your app does network I/O.
+`style` is a `style.json` URL, which the layer fetches once with `headers`, or the document's own text — the same as react-vectortile's and ios-vectortile's `style`.
 
 ### Keeping tiles across launches
 
@@ -56,7 +56,7 @@ val cacheDir = remember { context.cacheDir.resolve("vectortile") }
 
 XxxMapView(...) {
     VectorTileLayer(
-        styleJson = styleJson,
+        style = styleJson,
         diskCacheDir = cacheDir,
     )
 }
@@ -70,7 +70,7 @@ It does not make the first view faster — the tiles still have to be fetched an
 
 ```kotlin
 VectorTileLayer(
-    styleJson = styleJson,
+    style = styleJson,
     renderMode = VectorTileProvider.RenderMode.GPU,
 )
 ```
@@ -83,7 +83,7 @@ The default probes for an OpenGL ES context and falls back to the CPU when there
 var diagnostics by remember { mutableStateOf<List<String>>(emptyList()) }
 
 VectorTileLayer(
-    styleJson = styleJson,
+    style = styleJson,
     onDiagnostics = { diagnostics = it },
 )
 ```
@@ -113,7 +113,7 @@ Attribution is handled for you: the credits the style's sources ask for are fed 
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `styleJson` | `String` | — | The text of a `style.json` |
+| `style` | `String` | — | A `style.json` URL, or the document's text |
 | `tileSize` | `Int` | `512` | Output tile size in pixels |
 | `opacity` | `Float` | `1.0f` | Layer opacity (0.0–1.0) |
 | `visible` | `Boolean` | `true` | |

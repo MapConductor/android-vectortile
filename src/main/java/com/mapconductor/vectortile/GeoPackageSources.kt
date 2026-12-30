@@ -1,12 +1,14 @@
 package com.mapconductor.vectortile
 
 import com.mapconductor.geopackage.GeoPackage
+import com.mapconductor.geopackage.GeoPackageFeatureTable
 import com.mapconductor.geopackage.GeoPackageVectorTiles
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -205,6 +207,74 @@ internal class GeoPackageSources(
         return token
     }
 
+    /**
+     * The feature a click at a point hits among the `geopackage://` sources
+     * of [styleJson]: the style's layers from the top (the last drawn) down,
+     * each feature table once, a layer with `visibility: none` skipped; in a
+     * table, the last row hit (drawn on top). Null when nothing is hit.
+     *
+     * Only the R-tree nodes and rows near the point are read, from the same
+     * opened file the tiles are cut from. Reads block: call it off the main
+     * thread.
+     *
+     * js-vectortile's `geoPackageFeatureAt` is the same on the web.
+     *
+     * @param zoom the camera's zoom
+     * @throws IOException when a file cannot be read now
+     */
+    fun featureAt(
+        styleJson: String,
+        longitude: Double,
+        latitude: Double,
+        zoom: Double,
+        tolerancePx: Double = VECTOR_TILE_CLICK_TOLERANCE_PX,
+    ): VectorTileFeature? {
+        if (!mayName(styleJson)) return null
+        val style = JSONObject(styleJson)
+        val sources = style.optJSONObject("sources") ?: return null
+        val layers = style.optJSONArray("layers") ?: return null
+        val seen = HashSet<String>()
+        for (i in layers.length() - 1 downTo 0) {
+            val layer = layers.optJSONObject(i) ?: continue
+            val name = layer.opt("source") as? String ?: continue
+            val table = layer.opt("source-layer") as? String ?: continue
+            if (layer.optJSONObject("layout")?.opt("visibility") == "none") continue
+            val source = sources.optJSONObject(name) ?: continue
+            if (source.optString("type") != "vector") continue
+            val location = source.optString("url").takeIf { it.startsWith(SCHEME) }?.removePrefix(SCHEME) ?: continue
+            val key = "$location\u0000${table.lowercase()}"
+            if (!seen.add(key)) continue
+            val featureTable = featureTable(location, table) ?: continue
+            val top = featureTable.featuresAt(longitude, latitude, zoom, tolerancePx).lastOrNull() ?: continue
+            return VectorTileFeature(sourceLayer = featureTable.tableName, id = top.id, properties = top.properties)
+        }
+        return null
+    }
+
+    /** Feature tables opened for [featureAt], by location and lower-cased name; null for one that cannot be. */
+    private val featureTables = ConcurrentHashMap<String, Optional<GeoPackageFeatureTable>>()
+
+    private fun featureTable(
+        location: String,
+        table: String,
+    ): GeoPackageFeatureTable? {
+        val key = "$location\u0000${table.lowercase()}"
+        featureTables[key]?.let { return it.orElse(null) }
+        val geoPackage = open(location)
+        val name = geoPackage.featureTables().firstOrNull { it.tableName.equals(table, ignoreCase = true) }?.tableName
+        val opened =
+            try {
+                name?.let { geoPackage.featureTable(it) }
+            } catch (e: IOException) {
+                throw e
+            } catch (e: Exception) {
+                // A table the map cannot show (a projection it cannot draw) has nothing to hit.
+                null
+            }
+        featureTables.putIfAbsent(key, Optional.ofNullable(opened))
+        return opened
+    }
+
     private fun open(location: String): GeoPackage {
         opened[location]?.let { return it }
         val geoPackage =
@@ -227,6 +297,7 @@ internal class GeoPackageSources(
         opened.values.forEach { runCatching { it.close() } }
         opened.clear()
         served.clear()
+        featureTables.clear()
     }
 
     companion object {

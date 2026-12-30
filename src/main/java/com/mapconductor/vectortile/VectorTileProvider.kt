@@ -1945,6 +1945,17 @@ class VectorTileProvider private constructor(
         }
     }
 
+    /**
+     * The feature a click hits among the style's GeoPackage sources, read from
+     * the files this provider opened for its tiles; see [GeoPackageSources.featureAt].
+     */
+    internal fun featureAt(
+        styleJson: String,
+        longitude: Double,
+        latitude: Double,
+        zoom: Double,
+    ): VectorTileFeature? = pmtiles.featureAt(styleJson, longitude, latitude, zoom)
+
     /** Stops accepting tiles immediately and waits for native/GL cleanup off the UI thread. */
     fun closeAsync() {
         if (!beginClose()) return

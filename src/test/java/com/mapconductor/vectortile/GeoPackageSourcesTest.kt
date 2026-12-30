@@ -185,4 +185,118 @@ class GeoPackageSourcesTest {
             assertNotEquals(template, source(sources.rewrite(style(file))).getJSONArray("tiles").getString(0))
         }
     }
+
+    /** A square polygon around a point as a GeoPackage geometry blob: little-endian, srs 4326, no envelope. */
+    private fun square(
+        lon: Double,
+        lat: Double,
+        d: Double,
+    ): ByteArray {
+        val ring =
+            listOf(
+                lon - d to lat - d, lon + d to lat - d, lon + d to lat + d, lon - d to lat + d,
+                lon - d to lat - d,
+            )
+        val buffer =
+            ByteBuffer
+                .allocate(8 + 13 + ring.size * 16)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .put(0x47)
+                .put(0x50)
+                .put(0)
+                .put(1)
+                .putInt(4326)
+                .put(1)
+                .putInt(3)
+                .putInt(1)
+                .putInt(ring.size)
+        ring.forEach { (x, y) -> buffer.putDouble(x).putDouble(y) }
+        return buffer.array()
+    }
+
+    /** Adds `zones`, one square about 0.002 degrees across around Tokyo Station, without an R-tree. */
+    private fun addZones(file: File) {
+        DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { db ->
+            db.exec(
+                "INSERT INTO gpkg_contents VALUES " +
+                    "('zones', 'features', 'zones', '', 139.766, 35.680, 139.768, 35.682, 4326)",
+            )
+            db.exec("INSERT INTO gpkg_geometry_columns VALUES ('zones', 'geom', 'POLYGON', 4326, 0, 0)")
+            db.exec("CREATE TABLE zones (fid INTEGER PRIMARY KEY AUTOINCREMENT, geom BLOB, title TEXT)")
+            db.prepareStatement("INSERT INTO zones (geom, title) VALUES (?, 'Marunouchi')").use {
+                it.setBytes(1, square(139.7671, 35.6812, 0.001))
+                it.executeUpdate()
+            }
+        }
+    }
+
+    private fun clickStyle(
+        file: File,
+        spotsVisible: Boolean = true,
+    ): String {
+        fun layer(
+            id: String,
+            type: String,
+            table: String,
+        ) = JSONObject()
+            .put("id", id)
+            .put("type", type)
+            .put("source", "gpkg")
+            .put("source-layer", table)
+        return JSONObject()
+            .put("version", 8)
+            .put(
+                "sources",
+                JSONObject()
+                    .put("gpkg", JSONObject().put("type", "vector").put("url", "geopackage://${file.absolutePath}"))
+                    .put(
+                        "other",
+                        JSONObject()
+                            .put("type", "vector")
+                            .put("tiles", org.json.JSONArray().put("https://example.com/{z}/{x}/{y}.mvt")),
+                    ),
+            ).put(
+                "layers",
+                org.json
+                    .JSONArray()
+                    .put(layer("zones-fill", "fill", "zones"))
+                    .put(layer("zones-line", "line", "zones"))
+                    .put(
+                        JSONObject()
+                            .put("id", "roads")
+                            .put("type", "line")
+                            .put("source", "other")
+                            .put("source-layer", "spots"),
+                    ).put(
+                        // Spelt as the table is not: names are matched without case.
+                        layer("spots", "circle", "SPOTS").also {
+                            if (!spotsVisible) it.put("layout", JSONObject().put("visibility", "none"))
+                        },
+                    ),
+            ).toString()
+    }
+
+    @Test
+    fun aClickFindsTheTopmostFeatureAmongTheStylesLayers() {
+        val file = File(dir, "c.gpkg").also(::write).also(::addZones)
+        val z = 16.0
+        val px = 360 / (256 * Math.pow(2.0, z))
+        GeoPackageSources(emptyMap()).use { sources ->
+            sources.rewrite(clickStyle(file))
+            // On the station: the spots layer is drawn last, so on top.
+            val top = sources.featureAt(clickStyle(file), 139.7671 + 3 * px, 35.6812, z)
+            assertEquals(VectorTileFeature("spots", 1L, mapOf("name" to "Tokyo Station")), top)
+            // Hidden, it is passed over for what is under it.
+            assertEquals(
+                VectorTileFeature("zones", 1L, mapOf("title" to "Marunouchi")),
+                sources.featureAt(clickStyle(file, spotsVisible = false), 139.7671 + 3 * px, 35.6812, z),
+            )
+            // Inside the zone, away from the station.
+            assertEquals("zones", sources.featureAt(clickStyle(file), 139.7671 + 20 * px, 35.6812, z)?.sourceLayer)
+            // Outside everything.
+            assertNull(sources.featureAt(clickStyle(file), 139.77, 35.69, z))
+            // A style without a GeoPackage has nothing to hit.
+            assertNull(sources.featureAt(style(file).replace("geopackage://", "https://"), 139.7671, 35.6812, z))
+        }
+    }
 }

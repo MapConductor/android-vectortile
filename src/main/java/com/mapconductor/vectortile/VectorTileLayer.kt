@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.mapconductor.compose.MapViewScope
 import com.mapconductor.compose.raster.RasterLayer
+import com.mapconductor.core.features.GeoPoint
 import com.mapconductor.core.map.AttributionRule
 import com.mapconductor.core.map.LocalMapServiceRegistry
 import com.mapconductor.core.map.VectorStyleSupport
@@ -204,6 +205,20 @@ fun MapViewScope.VectorTileLayer(
     online: Boolean = true,
     /** Counts of what the package answered and what it could not, as fetches happen. */
     onOfflineStats: ((OfflinePackage.Stats) -> Unit)? = null,
+    /**
+     * Called with the feature a map click hits and where the click was, when
+     * the style draws `geopackage://` sources: the topmost of the style's
+     * layers hit, a layer with `visibility: none` skipped. Polygons are hit
+     * inside, lines and points within [VECTOR_TILE_CLICK_TOLERANCE_PX] screen
+     * pixels. Read from the file the tiles are cut from, off the main thread;
+     * called on the main thread. Other sources have no features to read here.
+     *
+     * The click is not taken: the map's `onMapClick` is called first, as
+     * ever, and a click an overlay (a marker, a polygon) takes is not a map
+     * click and does not reach here. react-vectortile's and ios-vectortile's
+     * `onClick` are the same.
+     */
+    onClick: ((feature: VectorTileFeature, position: GeoPoint) -> Unit)? = null,
 ) {
     // Text is the document; anything else is where to fetch it.
     var fetchedStyle by remember(style) { mutableStateOf<String?>(null) }
@@ -271,6 +286,7 @@ fun MapViewScope.VectorTileLayer(
             online = online,
             headers = headers,
             diskCacheDir = diskCacheDir,
+            onClick = onClick,
         )
         return
     }
@@ -376,6 +392,14 @@ fun MapViewScope.VectorTileLayer(
                 onDiagnostics?.invoke(listOf("style could not be loaded: ${it.message}"))
             }
     }
+
+    // Clicks read the files the provider opened for its tiles.
+    val clickProvider = provider
+    VectorTileClicks(
+        styleJson = drawn,
+        lookup = clickProvider?.let { p -> { lon, lat, zoom -> p.featureAt(drawn, lon, lat, zoom) } },
+        onClick = onClick,
+    )
 
     val current = provider ?: return
     if (failure != null) return
@@ -549,6 +573,7 @@ private fun DirectVectorStyle(
     online: Boolean,
     headers: Map<String, String>,
     diskCacheDir: File?,
+    onClick: ((VectorTileFeature, GeoPoint) -> Unit)?,
 ) {
     // With a package, the map reads its tiles, glyphs and sprite from the
     // local server, which answers from the package and -- online -- fetches
@@ -641,6 +666,13 @@ private fun DirectVectorStyle(
         }
     }
     var pmtilesServed by remember(pmtilesRoute) { mutableStateOf<String?>(null) }
+    // Clicks read the files opened for the tiles. A package's style is served
+    // from the package and opens nothing here, so it has no features to hit.
+    VectorTileClicks(
+        styleJson = styleJson,
+        lookup = pmtiles?.let { archives -> { lon, lat, zoom -> archives.featureAt(styleJson, lon, lat, zoom) } },
+        onClick = onClick,
+    )
     LaunchedEffect(pmtilesRoute, pmtiles) {
         if (pmtilesRoute == null || pmtiles == null) return@LaunchedEffect
         withContext(Dispatchers.IO) {

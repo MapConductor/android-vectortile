@@ -35,6 +35,7 @@ public final class com.mapconductor.vectortile.GeoPackageSources implements java
   public final boolean owns(java.lang.String);
   public final byte[] tile(java.lang.String);
   public final byte[] servedFile(java.lang.String);
+  public final com.mapconductor.vectortile.VectorTileFeature featureAt(java.lang.String, double, double, double, double);
   public void close();
 }
 public final class com.mapconductor.vectortile.GeoPackageSources$Companion {
@@ -314,6 +315,7 @@ public final class com.mapconductor.vectortile.StyleArchives implements java.io.
   public final boolean isLocal(java.lang.String);
   public final byte[] tile(java.lang.String);
   public final byte[] servedFile(java.lang.String);
+  public final com.mapconductor.vectortile.VectorTileFeature featureAt(java.lang.String, double, double, double, double);
   public final java.util.List<java.lang.String> takeReports();
   public void close();
 }
@@ -358,8 +360,24 @@ public final class com.mapconductor.vectortile.TileDiskCache {
 public final class com.mapconductor.vectortile.TileDiskCache$Companion {
   public final java.lang.String digest(java.lang.String...);
 }
+public final class com.mapconductor.vectortile.VectorTileFeature {
+  public com.mapconductor.vectortile.VectorTileFeature(java.lang.String, java.lang.Object, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final java.lang.String getSourceLayer();
+  public final java.lang.Object getId();
+  public final java.util.Map<java.lang.String, java.lang.Object> getProperties();
+  public final java.lang.String component1();
+  public final java.lang.Object component2();
+  public final java.util.Map<java.lang.String, java.lang.Object> component3();
+  public final com.mapconductor.vectortile.VectorTileFeature copy(java.lang.String, java.lang.Object, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+public final class com.mapconductor.vectortile.VectorTileFeatureKt {
+  public static final double VECTOR_TILE_CLICK_TOLERANCE_PX;
+}
 public final class com.mapconductor.vectortile.VectorTileLayerKt {
-  public static final void VectorTileLayer(com.mapconductor.core.map.MapViewScope, java.lang.String, com.mapconductor.vectorstyle.StyleRules, java.lang.Integer, float, boolean, int, int, java.util.Map<java.lang.String, java.lang.String>, com.mapconductor.vectortile.VectorTileProvider$RenderMode, java.lang.Integer, java.io.File, kotlin.jvm.functions.Function1<? super java.util.List<java.lang.String>, kotlin.Unit>, boolean, com.mapconductor.vectortile.OfflinePackage, boolean, kotlin.jvm.functions.Function1<? super com.mapconductor.vectortile.OfflinePackage$Stats, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void VectorTileLayer(com.mapconductor.core.map.MapViewScope, java.lang.String, com.mapconductor.vectorstyle.StyleRules, java.lang.Integer, float, boolean, int, int, java.util.Map<java.lang.String, java.lang.String>, com.mapconductor.vectortile.VectorTileProvider$RenderMode, java.lang.Integer, java.io.File, kotlin.jvm.functions.Function1<? super java.util.List<java.lang.String>, kotlin.Unit>, boolean, com.mapconductor.vectortile.OfflinePackage, boolean, kotlin.jvm.functions.Function1<? super com.mapconductor.vectortile.OfflinePackage$Stats, kotlin.Unit>, kotlin.jvm.functions.Function2<? super com.mapconductor.vectortile.VectorTileFeature, ? super com.mapconductor.core.features.GeoPoint, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
 }
 public final class com.mapconductor.vectortile.VectorTileProvider implements com.mapconductor.core.tileserver.TileProviderInterface,java.io.Closeable {
   public static final com.mapconductor.vectortile.VectorTileProvider$Companion Companion;

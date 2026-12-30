@@ -46,6 +46,15 @@ internal class StyleArchives(
     fun servedFile(relativePath: String): ByteArray? =
         geoPackages.servedFile(relativePath) ?: pmtiles.servedFile(relativePath)
 
+    /** See [GeoPackageSources.featureAt]. */
+    fun featureAt(
+        styleJson: String,
+        longitude: Double,
+        latitude: Double,
+        zoom: Double,
+        tolerancePx: Double = VECTOR_TILE_CLICK_TOLERANCE_PX,
+    ): VectorTileFeature? = geoPackages.featureAt(styleJson, longitude, latitude, zoom, tolerancePx)
+
     /** What a style drew that cannot be shown, since last asked. */
     fun takeReports(): List<String> = geoPackages.takeReports()
 
